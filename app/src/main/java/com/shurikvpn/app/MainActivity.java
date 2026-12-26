@@ -40,9 +40,34 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences("shurik_vpn", MODE_PRIVATE);
-        buildScreen();
-        handleIncomingIntent(getIntent());
+        try {
+            prefs = getSharedPreferences("shurik_vpn", MODE_PRIVATE);
+            buildScreen();
+            handleIncomingIntent(getIntent());
+        } catch (Throwable error) {
+            showStartupError(error);
+        }
+    }
+
+    private void showStartupError(Throwable error) {
+        StringBuilder details = new StringBuilder();
+        details.append("Shurik VPN: ошибка запуска\\n\\n");
+        Throwable current = error;
+        int depth = 0;
+        while (current != null && depth++ < 5) {
+            details.append(current.getClass().getName())
+                .append(": ")
+                .append(current.getMessage())
+                .append("\\n");
+            current = current.getCause();
+        }
+        TextView diagnostic = new TextView(this);
+        diagnostic.setText(details.toString());
+        diagnostic.setTextSize(15);
+        diagnostic.setTextColor(Color.WHITE);
+        diagnostic.setPadding(dp(20), dp(28), dp(20), dp(28));
+        diagnostic.setBackgroundColor(background);
+        setContentView(diagnostic);
     }
 
     @Override
