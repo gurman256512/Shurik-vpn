@@ -235,7 +235,7 @@ public class MainActivity extends Activity {
             String line;
             int total = 0;
             while ((line = reader.readLine()) != null && total < 1024 * 1024) {
-                content.append(line).append('\\n');
+                content.append(line).append('\n');
                 total += line.length();
             }
             importText(content.toString());
