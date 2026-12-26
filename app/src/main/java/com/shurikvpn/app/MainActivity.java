@@ -166,16 +166,16 @@ public class MainActivity extends Activity {
             toast("Нет данных для импорта");
             return;
         }
-        String[] lines = value.split("\\r?\\n");
         Set<String> saved = new LinkedHashSet<>(prefs.getStringSet("profiles", new LinkedHashSet<>()));
         int added = 0;
-        for (String line : lines) {
-            String item = line.trim();
-            if (item.isEmpty() || item.startsWith("#")) continue;
-            if (isSupportedConfig(item)) {
-                if (saved.add(item)) added++;
-            } else if (item.startsWith("{") || item.startsWith("[")) {
-                if (saved.add(item)) added++;
+        if (value.startsWith("{") || value.startsWith("[")) {
+            if (saved.add(value)) added++;
+        } else {
+            String[] lines = value.split("\\r?\\n");
+            for (String line : lines) {
+                String item = line.trim();
+                if (item.isEmpty() || item.startsWith("#")) continue;
+                if (isSupportedConfig(item) && saved.add(item)) added++;
             }
         }
         prefs.edit().putStringSet("profiles", saved).apply();
