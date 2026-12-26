@@ -1,32 +1,26 @@
 # Шурик VPN
 
-Android-приложение с русскоязычным интерфейсом. Идентификатор пакета: `com.shurikvpn.app`.
+Android VPN client with a Russian interface. Application ID: `com.shurikvpn.app`.
 
-## Текущий статус
+## Version 0.2.0
 
-Версия **0.1.0** — начальный каркас Android-приложения:
-- экран состояния подключения;
-- заготовки разделов выбора сервера и добавления конфигурации;
-- автоматическая сборка debug APK через GitHub Actions.
+- Adds official sing-box Android core dependency (libbox 1.14.11).
+- Imports VLESS, VMess, Trojan, Shadowsocks and Hysteria2 share links.
+- Imports sing-box JSON text/files.
+- Accepts shared links from other Android apps and supported URI schemes.
+- Stores imported profiles locally in app preferences.
 
-**Важно:** эта версия пока не является работающим VPN-клиентом. VPN-туннель, импорт конфигураций, подписки, переключение протоколов, DNS-защита и Kill Switch ещё не реализованы. Кнопка подключения честно сообщает об отсутствии VPN-движка.
+## Current limitations
 
-## Сборка APK
+**The VPN tunnel is not active yet.** The current build prepares the core dependency and profile-import layer; the Android VpnService/libbox lifecycle, configuration conversion, connection statistics, automatic server testing and QR scanning still need implementation and device testing. The Connect button does not claim to establish a tunnel.
 
-В GitHub открой вкладку **Actions**, выбери workflow **Android APK** и запусти **Run workflow**. После успешной сборки APK будет доступен в разделе Artifacts соответствующего запуска.
+## Build
 
-Локальная сборка при установленном JDK 17 и Android SDK:
+GitHub Actions workflow: **Android APK**. Download the `Shurik-VPN-debug` artifact after a successful run.
 
-```bash
-gradle assembleDebug
-```
+## Core and license
 
-## Следующие этапы
+The embedded sing-box/libbox core is distributed under GPL-3.0-or-later. The application source is therefore being prepared for GPL-compatible distribution. Keep the upstream license and notices when redistributing builds.
 
-1. Добавить единый координатор Android `VpnService`.
-2. Подключить выбранные VPN-движки и их лицензии/SDK.
-3. Реализовать безопасный импорт конфигураций и подписок.
-4. Добавить проверку доступности серверов, переподключение и защиту DNS.
-5. Проверить работу на реальных Android-устройствах.
-
-Не добавляйте в репозиторий приватные ключи, UUID, пароли и конфигурационные ссылки с учётными данными.
+- Core: https://github.com/SagerNet/sing-box
+- Android libbox distribution: https://github.com/singbox-libbox/libbox-android
