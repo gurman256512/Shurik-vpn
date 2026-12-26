@@ -1,16 +1,29 @@
 package com.shurikvpn.app;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public class MainActivity extends Activity {
     private final int background = Color.rgb(13, 18, 30);
@@ -18,117 +31,249 @@ public class MainActivity extends Activity {
     private final int accent = Color.rgb(76, 145, 255);
     private final int primaryText = Color.WHITE;
     private final int secondaryText = Color.rgb(174, 186, 205);
+    private SharedPreferences prefs;
+    private LinearLayout root;
+    private TextView status;
+    private TextView serverList;
+    private static final int PICK_CONFIG = 41;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences("shurik_vpn", MODE_PRIVATE);
+        buildScreen();
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void buildScreen() {
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(background);
-        getWindow().getDecorView().setSystemUiVisibility(0);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
-
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24), dp(28), dp(24), dp(28));
+        root.setPadding(dp(22), dp(26), dp(22), dp(28));
         scroll.addView(root);
 
-        TextView title = text("Шурик VPN", 30, primaryText, true);
-        root.addView(title);
+        root.addView(text("Шурик VPN", 30, primaryText, true));
+        TextView subtitle = text("Импорт конфигураций · sing-box 1.14.11", 14, secondaryText, false);
+        addTop(subtitle, 5);
 
-        TextView subtitle = text("Защищённое подключение", 15, secondaryText, false);
-        LinearLayout.LayoutParams subtitleParams = params(-1, -2);
-        subtitleParams.topMargin = dp(6);
-        root.addView(subtitle, subtitleParams);
-
-        LinearLayout statusCard = new LinearLayout(this);
-        statusCard.setOrientation(LinearLayout.VERTICAL);
-        statusCard.setPadding(dp(20), dp(20), dp(20), dp(20));
-        statusCard.setBackgroundColor(panel);
-        LinearLayout.LayoutParams cardParams = params(-1, -2);
-        cardParams.topMargin = dp(30);
-        root.addView(statusCard, cardParams);
-
-        TextView statusLabel = text("СОСТОЯНИЕ", 12, secondaryText, true);
-        statusCard.addView(statusLabel);
-
-        TextView status = text("VPN не подключён", 21, primaryText, true);
-        LinearLayout.LayoutParams statusParams = params(-1, -2);
-        statusParams.topMargin = dp(12);
-        statusCard.addView(status, statusParams);
-
-        TextView note = text(
-            "Это тестовая сборка интерфейса. VPN-движок ещё не подключён, поэтому трафик пока не проходит через VPN.",
-            14, secondaryText, false
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+        card.setBackgroundColor(panel);
+        addTop(card, 24);
+        card.addView(text("СОСТОЯНИЕ", 12, secondaryText, true));
+        status = text("VPN-движок подключается на следующем шаге", 18, primaryText, true);
+        addTop(card, 10);
+        card.addView(status);
+        TextView disclaimer = text(
+            "Конфигурации уже можно импортировать и хранить. Передача трафика через VPN пока не включена.",
+            13, secondaryText, false
         );
-        LinearLayout.LayoutParams noteParams = params(-1, -2);
-        noteParams.topMargin = dp(10);
-        statusCard.addView(note, noteParams);
+        addTop(disclaimer, 8);
+        card.addView(disclaimer);
+
+        addTop(text("Серверы и конфигурации", 20, primaryText, true), 28);
+        serverList = text("", 14, secondaryText, false);
+        addTop(serverList, 10);
+        refreshServers();
+
+        Button paste = button("Вставить ссылку из буфера");
+        addTop(paste, 16);
+        paste.setOnClickListener(v -> pasteFromClipboard());
+
+        Button add = button("Добавить вручную");
+        addTop(add, 10);
+        add.setOnClickListener(v -> showImportDialog(""));
+
+        Button file = button("Импортировать файл");
+        addTop(file, 10);
+        file.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, PICK_CONFIG);
+        });
 
         Button connect = button("Подключить");
+        addTop(connect, 24);
         connect.setOnClickListener(v -> Toast.makeText(
-            this, "VPN-движок будет добавлен на следующем этапе", Toast.LENGTH_LONG
-        ).show());
-        LinearLayout.LayoutParams connectParams = params(-1, dp(52));
-        connectParams.topMargin = dp(22);
-        root.addView(connect, connectParams);
+            this, "Сначала требуется подключить VPN-службу к движку sing-box. Пока соединение не запускается.",
+            Toast.LENGTH_LONG).show());
 
-        TextView section = text("Подключение", 20, primaryText, true);
-        LinearLayout.LayoutParams sectionParams = params(-1, -2);
-        sectionParams.topMargin = dp(32);
-        root.addView(section, sectionParams);
-
-        addAction(root, "Выбрать сервер", "Список серверов появится после подключения движка.");
-        addAction(root, "Добавить конфигурацию", "Импорт ссылок, QR-кодов и файлов будет реализован отдельно.");
-        addAction(root, "Режим работы: Автоматический", "Автоматический выбор маршрута пока не активен.");
-
-        TextView footer = text("Версия 0.1.0 · тестовая сборка", 12, secondaryText, false);
-        LinearLayout.LayoutParams footerParams = params(-1, -2);
-        footerParams.topMargin = dp(30);
+        TextView footer = text("Версия 0.2.0 · импорт конфигураций", 12, secondaryText, false);
         footer.setGravity(Gravity.CENTER);
-        root.addView(footer, footerParams);
-
+        addTop(footer, 26);
         setContentView(scroll);
     }
 
-    private void addAction(LinearLayout root, String label, String message) {
-        Button action = button(label);
-        action.setBackgroundColor(panel);
-        action.setTextColor(primaryText);
-        LinearLayout.LayoutParams p = params(-1, dp(54));
-        p.topMargin = dp(12);
-        root.addView(action, p);
-        action.setOnClickListener(v ->
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        );
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String value = null;
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            value = intent.getStringExtra(Intent.EXTRA_TEXT);
+        } else if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            value = intent.getData().toString();
+        }
+        if (value != null && !value.trim().isEmpty()) showImportDialog(value.trim());
+    }
+
+    private void pasteFromClipboard() {
+        ClipboardManager manager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager == null || !manager.hasPrimaryClip()) {
+            toast("Буфер обмена пуст");
+            return;
+        }
+        ClipData clip = manager.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
+            toast("Буфер обмена пуст");
+            return;
+        }
+        CharSequence text = clip.getItemAt(0).coerceToText(this);
+        showImportDialog(text == null ? "" : text.toString());
+    }
+
+    private void showImportDialog(String initial) {
+        EditText input = new EditText(this);
+        input.setText(initial);
+        input.setTextColor(primaryText);
+        input.setHintTextColor(secondaryText);
+        input.setHint("vless://, vmess://, trojan://, ss://, hysteria2:// или JSON");
+        input.setMinLines(3);
+        input.setGravity(Gravity.TOP);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Импорт конфигурации")
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить", (dialog, which) -> importText(input.getText().toString()))
+            .show();
+    }
+
+    private void importText(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            toast("Нет данных для импорта");
+            return;
+        }
+        String[] lines = value.split("\\r?\\n");
+        Set<String> saved = new LinkedHashSet<>(prefs.getStringSet("profiles", new LinkedHashSet<>()));
+        int added = 0;
+        for (String line : lines) {
+            String item = line.trim();
+            if (item.isEmpty() || item.startsWith("#")) continue;
+            if (isSupportedConfig(item)) {
+                if (saved.add(item)) added++;
+            } else if (item.startsWith("{") || item.startsWith("[")) {
+                if (saved.add(item)) added++;
+            }
+        }
+        prefs.edit().putStringSet("profiles", saved).apply();
+        refreshServers();
+        if (added > 0) toast("Добавлено конфигураций: " + added);
+        else toast("Поддерживаемые ссылки не найдены или уже сохранены");
+    }
+
+    private boolean isSupportedConfig(String value) {
+        String lower = value.toLowerCase();
+        return lower.startsWith("vless://") || lower.startsWith("vmess://")
+            || lower.startsWith("trojan://") || lower.startsWith("ss://")
+            || lower.startsWith("hysteria2://") || lower.startsWith("hy2://");
+    }
+
+    private void refreshServers() {
+        if (serverList == null) return;
+        Set<String> saved = prefs.getStringSet("profiles", new LinkedHashSet<>());
+        if (saved == null || saved.isEmpty()) {
+            serverList.setText("Пока нет сохранённых конфигураций. Добавьте ссылку или файл.");
+            return;
+        }
+        StringBuilder builder = new StringBuilder();
+        int i = 1;
+        for (String item : saved) {
+            builder.append(i++).append(". ").append(describe(item)).append("\\n");
+        }
+        serverList.setText(builder.toString());
+    }
+
+    private String describe(String raw) {
+        if (raw.startsWith("{") || raw.startsWith("[")) return "Конфигурация sing-box JSON";
+        int end = raw.indexOf("://");
+        String scheme = end > 0 ? raw.substring(0, end).toUpperCase() : "CONFIG";
+        String tail = raw.substring(Math.min(raw.length(), end > 0 ? end + 3 : 0));
+        int at = tail.indexOf('@');
+        if (at >= 0) tail = tail.substring(at + 1);
+        int query = tail.indexOf('?');
+        if (query >= 0) tail = tail.substring(0, query);
+        int hash = tail.indexOf('#');
+        if (hash >= 0) tail = tail.substring(0, hash);
+        return scheme + " · " + (tail.isEmpty() ? "импортировано" : tail);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_CONFIG && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            readConfigFile(data.getData());
+        }
+    }
+
+    private void readConfigFile(Uri uri) {
+        try (InputStream stream = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            StringBuilder content = new StringBuilder();
+            String line;
+            int total = 0;
+            while ((line = reader.readLine()) != null && total < 1024 * 1024) {
+                content.append(line).append('\\n');
+                total += line.length();
+            }
+            importText(content.toString());
+        } catch (Exception e) {
+            toast("Не удалось прочитать файл конфигурации");
+        }
     }
 
     private Button button(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(15);
-        button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
-        return button;
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(14);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+        return b;
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return view;
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return t;
     }
 
-    private LinearLayout.LayoutParams params(int width, int height) {
-        return new LinearLayout.LayoutParams(width, height);
+    private void addTop(android.view.View view, int margin) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(margin);
+        root.addView(view, p);
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 }
