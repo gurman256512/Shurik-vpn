@@ -107,8 +107,9 @@ public class MainActivity extends Activity {
         addTop(card, 24);
         card.addView(text("СОСТОЯНИЕ", 12, secondaryText, true));
         status = text("VPN-движок подключается на следующем шаге", 18, primaryText, true);
-        addTop(card, 10);
-        card.addView(status);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(10);
+        card.addView(status, statusParams);
         TextView disclaimer = text(
             "Конфигурации уже можно импортировать и хранить. Передача трафика через VPN пока не включена.",
             13, secondaryText, false
@@ -149,12 +150,11 @@ public class MainActivity extends Activity {
             this, "Сначала требуется подключить VPN-службу к движку sing-box. Пока соединение не запускается.",
             Toast.LENGTH_LONG).show());
 
-        TextView footer = text("Версия 0.2.2 · импорт и выбор приложений", 12, secondaryText, false);
+        TextView footer = text("Версия 0.2.3 · импорт и выбор приложений", 12, secondaryText, false);
         footer.setGravity(Gravity.CENTER);
         addTop(footer, 26);
         setContentView(scroll);
     }
-
 
     private void showAppSelection() {
         final ArrayList<ApplicationInfo> installed = new ArrayList<>();
@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
             String line;
             int total = 0;
             while ((line = reader.readLine()) != null && total < 1024 * 1024) {
-                content.append(line).append('\n');
+                content.append(line).append('\\n');
                 total += line.length();
             }
             importText(content.toString());
