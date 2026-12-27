@@ -12,7 +12,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.net.VpnService;
-import android.content.ComponentName;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -43,6 +42,7 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status;
     private TextView serverList;
+    private Button connectButton;
     private static final int PICK_CONFIG = 41;
     private static final int REQUEST_VPN_PERMISSION = 42;
     private String pendingVpnConfig = "";
@@ -67,10 +67,8 @@ public class MainActivity extends Activity {
         Throwable current = error;
         int depth = 0;
         while (current != null && depth++ < 5) {
-            details.append(current.getClass().getName())
-                .append(": ")
-                .append(current.getMessage())
-                .append("\\n");
+            details.append(current.getClass().getName()).append(": ")
+                .append(current.getMessage()).append("\\n");
             current = current.getCause();
         }
         TextView diagnostic = new TextView(this);
@@ -92,7 +90,6 @@ public class MainActivity extends Activity {
     private void buildScreen() {
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(background);
-
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
@@ -102,8 +99,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
 
         root.addView(text("Шурик VPN", 30, primaryText, true));
-        TextView subtitle = text("Импорт конфигураций · sing-box 1.14.11", 14, secondaryText, false);
-        addTop(subtitle, 5);
+        addTop(text("Импорт конфигураций · sing-box 1.14.11", 14, secondaryText, false), 5);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -111,14 +107,13 @@ public class MainActivity extends Activity {
         card.setBackgroundColor(panel);
         addTop(card, 24);
         card.addView(text("СОСТОЯНИЕ", 12, secondaryText, true));
-        status = text("VPN-движок sing-box готов к запуску", 18, primaryText, true);
+        status = text("VPN отключён", 18, primaryText, true);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
         statusParams.topMargin = dp(10);
         card.addView(status, statusParams);
         TextView disclaimer = text(
-            "Для подключения нужен готовый JSON sing-box. Импортированные ссылки серверов пока хранятся отдельно и ещё требуют преобразования.",
-            13, secondaryText, false
-        );
+            "Для подключения требуется конфигурация sing-box в формате JSON. Ссылки VLESS/VMess и другие URI пока не преобразуются автоматически.",
+            13, secondaryText, false);
         LinearLayout.LayoutParams disclaimerParams = new LinearLayout.LayoutParams(-1, -2);
         disclaimerParams.topMargin = dp(8);
         card.addView(disclaimer, disclaimerParams);
@@ -149,13 +144,11 @@ public class MainActivity extends Activity {
         addTop(apps, 18);
         apps.setOnClickListener(v -> showAppSelection());
 
-        Button connect = button("Подключить");
-        addTop(connect, 24);
-        connect.setOnClickListener(v -> Toast.makeText(
-            this, "Сначала требуется подключить VPN-службу к движку sing-box. Пока соединение не запускается.",
-            Toast.LENGTH_LONG).show());
+        connectButton = button("Подключить");
+        addTop(connectButton, 24);
+        connectButton.setOnClickListener(v -> toggleVpn());
 
-        TextView footer = text("Версия 0.3.0 · sing-box 1.14.11", 12, secondaryText, false);
+        TextView footer = text("Версия 0.3.1 · sing-box 1.14.11", 12, secondaryText, false);
         footer.setGravity(Gravity.CENTER);
         addTop(footer, 26);
         setContentView(scroll);
@@ -168,12 +161,9 @@ public class MainActivity extends Activity {
         for (ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
             if (info.packageName.equals(getPackageName())) continue;
             installed.add(info);
-            CharSequence label = pm.getApplicationLabel(info);
-            labels.add(label + "  ·  " + info.packageName);
         }
         java.util.Collections.sort(installed, (a, b) ->
             pm.getApplicationLabel(a).toString().compareToIgnoreCase(pm.getApplicationLabel(b).toString()));
-        labels.clear();
         for (ApplicationInfo info : installed) {
             labels.add(pm.getApplicationLabel(info) + "  ·  " + info.packageName);
         }
@@ -191,9 +181,8 @@ public class MainActivity extends Activity {
 
         ListView list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
-            android.R.layout.simple_list_item_multiple_choice, labels);
-        list.setAdapter(adapter);
+        list.setAdapter(new ArrayAdapter<String>(this,
+            android.R.layout.simple_list_item_multiple_choice, labels));
         for (int i = 0; i < installed.size(); i++) {
             list.setItemChecked(i, saved.contains(installed.get(i).packageName));
         }
@@ -208,15 +197,12 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < installed.size(); i++) {
                     if (list.isItemChecked(i)) selected.add(installed.get(i).packageName);
                 }
-                prefs.edit()
-                    .putBoolean(PREF_PER_APP, mode.isChecked())
-                    .putStringSet(PREF_ALLOWED_PACKAGES, selected)
-                    .apply();
+                prefs.edit().putBoolean(PREF_PER_APP, mode.isChecked())
+                    .putStringSet(PREF_ALLOWED_PACKAGES, selected).apply();
                 toast(mode.isChecked()
-                    ? "Сохранён выбор: " + selected.size() + " приложений. Режим будет применён VPN-службой."
-                    : "Сохранено: весь трафик устройства. Выбор приложений отключён.");
-            })
-            .show();
+                    ? "Сохранён выбор: " + selected.size() + " приложений."
+                    : "Режим выбора приложений отключён.");
+            }).show();
     }
 
     private void handleIncomingIntent(Intent intent) {
@@ -241,8 +227,8 @@ public class MainActivity extends Activity {
             toast("Буфер обмена пуст");
             return;
         }
-        CharSequence text = clip.getItemAt(0).coerceToText(this);
-        showImportDialog(text == null ? "" : text.toString());
+        CharSequence value = clip.getItemAt(0).coerceToText(this);
+        showImportDialog(value == null ? "" : value.toString());
     }
 
     private void showImportDialog(String initial) {
@@ -250,7 +236,7 @@ public class MainActivity extends Activity {
         input.setText(initial);
         input.setTextColor(primaryText);
         input.setHintTextColor(secondaryText);
-        input.setHint("vless://, vmess://, trojan://, ss://, hysteria2:// или JSON");
+        input.setHint("sing-box JSON или ссылка сервера");
         input.setMinLines(3);
         input.setGravity(Gravity.TOP);
         new android.app.AlertDialog.Builder(this)
@@ -272,8 +258,7 @@ public class MainActivity extends Activity {
         if (value.startsWith("{") || value.startsWith("[")) {
             if (saved.add(value)) added++;
         } else {
-            String[] lines = value.split("\\r?\\n");
-            for (String line : lines) {
+            for (String line : value.split("\\r?\\n")) {
                 String item = line.trim();
                 if (item.isEmpty() || item.startsWith("#")) continue;
                 if (isSupportedConfig(item) && saved.add(item)) added++;
@@ -281,8 +266,8 @@ public class MainActivity extends Activity {
         }
         prefs.edit().putStringSet("profiles", saved).apply();
         refreshServers();
-        if (added > 0) toast("Добавлено конфигураций: " + added);
-        else toast("Поддерживаемые ссылки не найдены или уже сохранены");
+        toast(added > 0 ? "Добавлено конфигураций: " + added
+            : "Поддерживаемые ссылки не найдены или уже сохранены");
     }
 
     private boolean isSupportedConfig(String value) {
@@ -326,20 +311,30 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_CONFIG && resultCode == RESULT_OK && data != null && data.getData() != null) {
             readConfigFile(data.getData());
+        } else if (requestCode == REQUEST_VPN_PERMISSION) {
+            if (resultCode == RESULT_OK) {
+                startVpnWithPendingConfig();
+            } else {
+                pendingVpnConfig = "";
+                toast("Разрешение Android на VPN не выдано");
+            }
         }
     }
-
 
     private void toggleVpn() {
         boolean running = prefs.getBoolean("vpn_running", false);
         if (running) {
             Intent stop = new Intent(this, ShurikVpnService.class);
             stop.setAction(ShurikVpnService.ACTION_STOP);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
-            else startService(stop);
-            prefs.edit().putBoolean("vpn_running", false).apply();
-            status.setText("Отключено");
-            toast("Команда отключения отправлена");
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
+                else startService(stop);
+                prefs.edit().putBoolean("vpn_running", false).apply();
+                status.setText("VPN отключён");
+                connectButton.setText("Подключить");
+            } catch (Exception e) {
+                toast("Не удалось остановить VPN: " + e.getMessage());
+            }
             return;
         }
 
@@ -356,7 +351,7 @@ public class MainActivity extends Activity {
             }
         }
         if (pendingVpnConfig.isEmpty()) {
-            toast("Сохранённые ссылки пока не преобразованы в JSON sing-box. Для запуска импортируйте готовый JSON-конфиг sing-box.");
+            toast("Ссылки VLESS/VMess пока не преобразуются. Нужен готовый sing-box JSON.");
             return;
         }
         Intent prepare = VpnService.prepare(this);
@@ -377,8 +372,12 @@ public class MainActivity extends Activity {
             else startService(start);
             prefs.edit().putBoolean("vpn_running", true).apply();
             status.setText("Запуск VPN-службы…");
+            connectButton.setText("Отключить");
             toast("Запрос на запуск VPN отправлен");
         } catch (Exception e) {
+            prefs.edit().putBoolean("vpn_running", false).apply();
+            status.setText("Ошибка запуска VPN");
+            connectButton.setText("Подключить");
             toast("Не удалось запустить VPN: " + e.getMessage());
         }
     }
@@ -390,12 +389,12 @@ public class MainActivity extends Activity {
             String line;
             int total = 0;
             while ((line = reader.readLine()) != null && total < 1024 * 1024) {
-                content.append(line).append('\n');
+                content.append(line).append('\\n');
                 total += line.length();
             }
             importText(content.toString());
         } catch (Exception e) {
-            toast("Не удалось прочитать файл конфигурации");
+            toast("Не удалось прочитать файл конфигурации: " + e.getMessage());
         }
     }
 
