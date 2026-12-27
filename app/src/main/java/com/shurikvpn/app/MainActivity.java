@@ -106,8 +106,9 @@ public class MainActivity extends Activity {
             "Конфигурации уже можно импортировать и хранить. Передача трафика через VPN пока не включена.",
             13, secondaryText, false
         );
-        addTop(disclaimer, 8);
-        card.addView(disclaimer);
+        LinearLayout.LayoutParams disclaimerParams = new LinearLayout.LayoutParams(-1, -2);
+        disclaimerParams.topMargin = dp(8);
+        card.addView(disclaimer, disclaimerParams);
 
         addTop(text("Серверы и конфигурации", 20, primaryText, true), 28);
         serverList = text("", 14, secondaryText, false);
