@@ -11,6 +11,9 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.net.VpnService;
+import android.content.ComponentName;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
@@ -41,6 +44,8 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView serverList;
     private static final int PICK_CONFIG = 41;
+    private static final int REQUEST_VPN_PERMISSION = 42;
+    private String pendingVpnConfig = "";
     private static final String PREF_PER_APP = "per_app_enabled";
     private static final String PREF_ALLOWED_PACKAGES = "allowed_packages";
 
@@ -106,12 +111,12 @@ public class MainActivity extends Activity {
         card.setBackgroundColor(panel);
         addTop(card, 24);
         card.addView(text("СОСТОЯНИЕ", 12, secondaryText, true));
-        status = text("VPN-движок подключается на следующем шаге", 18, primaryText, true);
+        status = text("VPN-движок sing-box готов к запуску", 18, primaryText, true);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
         statusParams.topMargin = dp(10);
         card.addView(status, statusParams);
         TextView disclaimer = text(
-            "Конфигурации уже можно импортировать и хранить. Передача трафика через VPN пока не включена.",
+            "Для подключения нужен готовый JSON sing-box. Импортированные ссылки серверов пока хранятся отдельно и ещё требуют преобразования.",
             13, secondaryText, false
         );
         LinearLayout.LayoutParams disclaimerParams = new LinearLayout.LayoutParams(-1, -2);
@@ -150,7 +155,7 @@ public class MainActivity extends Activity {
             this, "Сначала требуется подключить VPN-службу к движку sing-box. Пока соединение не запускается.",
             Toast.LENGTH_LONG).show());
 
-        TextView footer = text("Версия 0.2.3 · импорт и выбор приложений", 12, secondaryText, false);
+        TextView footer = text("Версия 0.3.0 · sing-box 1.14.11", 12, secondaryText, false);
         footer.setGravity(Gravity.CENTER);
         addTop(footer, 26);
         setContentView(scroll);
@@ -321,6 +326,60 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_CONFIG && resultCode == RESULT_OK && data != null && data.getData() != null) {
             readConfigFile(data.getData());
+        }
+    }
+
+
+    private void toggleVpn() {
+        boolean running = prefs.getBoolean("vpn_running", false);
+        if (running) {
+            Intent stop = new Intent(this, ShurikVpnService.class);
+            stop.setAction(ShurikVpnService.ACTION_STOP);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
+            else startService(stop);
+            prefs.edit().putBoolean("vpn_running", false).apply();
+            status.setText("Отключено");
+            toast("Команда отключения отправлена");
+            return;
+        }
+
+        Set<String> profiles = prefs.getStringSet("profiles", new LinkedHashSet<>());
+        if (profiles == null || profiles.isEmpty()) {
+            toast("Сначала импортируйте конфигурацию");
+            return;
+        }
+        pendingVpnConfig = "";
+        for (String item : profiles) {
+            if (item.trim().startsWith("{")) {
+                pendingVpnConfig = item;
+                break;
+            }
+        }
+        if (pendingVpnConfig.isEmpty()) {
+            toast("Сохранённые ссылки пока не преобразованы в JSON sing-box. Для запуска импортируйте готовый JSON-конфиг sing-box.");
+            return;
+        }
+        Intent prepare = VpnService.prepare(this);
+        if (prepare != null) startActivityForResult(prepare, REQUEST_VPN_PERMISSION);
+        else startVpnWithPendingConfig();
+    }
+
+    private void startVpnWithPendingConfig() {
+        if (pendingVpnConfig.isEmpty()) return;
+        Intent start = new Intent(this, ShurikVpnService.class);
+        start.setAction(ShurikVpnService.ACTION_START);
+        start.putExtra(ShurikVpnService.EXTRA_CONFIG, pendingVpnConfig);
+        start.putExtra(ShurikVpnService.EXTRA_PER_APP, prefs.getBoolean(PREF_PER_APP, false));
+        Set<String> selected = prefs.getStringSet(PREF_ALLOWED_PACKAGES, new LinkedHashSet<>());
+        start.putStringArrayListExtra(ShurikVpnService.EXTRA_PACKAGES, new ArrayList<>(selected));
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
+            else startService(start);
+            prefs.edit().putBoolean("vpn_running", true).apply();
+            status.setText("Запуск VPN-службы…");
+            toast("Запрос на запуск VPN отправлен");
+        } catch (Exception e) {
+            toast("Не удалось запустить VPN: " + e.getMessage());
         }
     }
 
