@@ -115,7 +115,11 @@ class ShurikVpnService : VpnService(), CommandServerHandler {
                 it.start()
             }
         }
-        val options = OverrideOptions()
+        val options = OverrideOptions().apply {
+            setAutoRedirect(false)
+            setIncludePackage(ValuesIterator(if (perApp) (packages + packageName).distinct() else emptyList()))
+            setExcludePackage(ValuesIterator(emptyList()))
+        }
         commandServer!!.startOrReloadService(config, options)
         currentConfig = config
         Log.i(TAG, "sing-box service started")
