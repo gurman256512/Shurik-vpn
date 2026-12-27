@@ -5,6 +5,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -12,6 +14,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.ListView;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -36,6 +41,8 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView serverList;
     private static final int PICK_CONFIG = 41;
+    private static final String PREF_PER_APP = "per_app_enabled";
+    private static final String PREF_ALLOWED_PACKAGES = "allowed_packages";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -132,16 +139,79 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, PICK_CONFIG);
         });
 
+        Button apps = button("Приложения через VPN");
+        addTop(apps, 18);
+        apps.setOnClickListener(v -> showAppSelection());
+
         Button connect = button("Подключить");
         addTop(connect, 24);
         connect.setOnClickListener(v -> Toast.makeText(
             this, "Сначала требуется подключить VPN-службу к движку sing-box. Пока соединение не запускается.",
             Toast.LENGTH_LONG).show());
 
-        TextView footer = text("Версия 0.2.0 · импорт конфигураций", 12, secondaryText, false);
+        TextView footer = text("Версия 0.2.2 · импорт и выбор приложений", 12, secondaryText, false);
         footer.setGravity(Gravity.CENTER);
         addTop(footer, 26);
         setContentView(scroll);
+    }
+
+
+    private void showAppSelection() {
+        final ArrayList<ApplicationInfo> installed = new ArrayList<>();
+        final ArrayList<String> labels = new ArrayList<>();
+        final PackageManager pm = getPackageManager();
+        for (ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+            if (info.packageName.equals(getPackageName())) continue;
+            installed.add(info);
+            CharSequence label = pm.getApplicationLabel(info);
+            labels.add(label + "  ·  " + info.packageName);
+        }
+        java.util.Collections.sort(installed, (a, b) ->
+            pm.getApplicationLabel(a).toString().compareToIgnoreCase(pm.getApplicationLabel(b).toString()));
+        labels.clear();
+        for (ApplicationInfo info : installed) {
+            labels.add(pm.getApplicationLabel(info) + "  ·  " + info.packageName);
+        }
+
+        Set<String> saved = new LinkedHashSet<>(prefs.getStringSet(PREF_ALLOWED_PACKAGES, new LinkedHashSet<>()));
+        boolean onlySelected = prefs.getBoolean(PREF_PER_APP, false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(20), dp(4));
+        CheckBox mode = new CheckBox(this);
+        mode.setText("Через VPN идут только отмеченные приложения");
+        mode.setTextColor(primaryText);
+        mode.setChecked(onlySelected);
+        content.addView(mode);
+
+        ListView list = new ListView(this);
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
+            android.R.layout.simple_list_item_multiple_choice, labels);
+        list.setAdapter(adapter);
+        for (int i = 0; i < installed.size(); i++) {
+            list.setItemChecked(i, saved.contains(installed.get(i).packageName));
+        }
+        content.addView(list, new LinearLayout.LayoutParams(-1, dp(420)));
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Выбор приложений")
+            .setView(content)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить", (dialog, which) -> {
+                LinkedHashSet<String> selected = new LinkedHashSet<>();
+                for (int i = 0; i < installed.size(); i++) {
+                    if (list.isItemChecked(i)) selected.add(installed.get(i).packageName);
+                }
+                prefs.edit()
+                    .putBoolean(PREF_PER_APP, mode.isChecked())
+                    .putStringSet(PREF_ALLOWED_PACKAGES, selected)
+                    .apply();
+                toast(mode.isChecked()
+                    ? "Сохранён выбор: " + selected.size() + " приложений. Режим будет применён VPN-службой."
+                    : "Сохранено: весь трафик устройства. Выбор приложений отключён.");
+            })
+            .show();
     }
 
     private void handleIncomingIntent(Intent intent) {
